@@ -12,7 +12,7 @@ Why not [podman-static](https://github.com/mgoltzsche/podman-static)? Its tools 
 - Linux with systemd, glibc 2.34 or later, `libseccomp.so.2`, and `libsystemd.so.0`
 - Ubuntu 22.04 and later, Debian 12 and later, and RHEL 9 and later (and its rebuilds)
 - Tested: full container tests on Ubuntu 24.04. The binaries also start on Debian 12, AlmaLinux 9, and Ubuntu 26.04.
-- It does not work on RHEL 8 (glibc 2.28) or Alpine (musl).
+- It does not work on RHEL 8 (glibc 2.28) or Alpine (musl). For hosts without systemd or glibc, use the [static archive](#hosts-without-systemd).
 
 ## Install
 
@@ -97,6 +97,53 @@ The configuration is in `etc/containers/containers.conf.d/10-podman.conf`:
 - `log_size_max = 52428800` (50 MiB) for containers that use the `k8s-file` log driver.
 
 The `fuse-overlayfs` storage setting of podman-static is removed, so rootful containers use the kernel overlay.
+
+## Hosts without systemd
+
+Each release also has `podman-linux-<arch>-static.tar.gz` for hosts without systemd or glibc, such as Alpine with OpenRC. It contains the static tools of podman-static, which start on every Linux distribution, with this configuration:
+
+- The `cgroupfs` cgroup manager, events in a file, and container logs in files (`k8s-file`, 50 MiB for each container).
+- The paths of the tools of the archive, and the kernel overlay for rootful containers, as in the systemd archive.
+- The OpenRC services `podman` (the API on `/run/podman/podman.sock`) and `podman-restart` (starts the containers with the restart policy `always` or `unless-stopped` after a boot).
+
+Tested: full container tests and reboots on Alpine 3.25 with OpenRC, and the container tests on Ubuntu 24.04.
+
+Install on Alpine:
+
+```sh
+version=<version>
+arch=amd64 # or arm64
+apk add curl iptables ip6tables nftables
+# Podman needs cgroup v2.
+sed -i 's/^#\?rc_cgroup_mode=.*/rc_cgroup_mode="unified"/' /etc/rc.conf
+rc-update add cgroups sysinit
+rc-service cgroups start
+curl -fsSLO "https://github.com/coollabsio/podman/releases/download/$version/podman-linux-$arch-static.tar.gz"
+curl -fsSLO "https://github.com/coollabsio/podman/releases/download/$version/SHA256SUMS"
+sha256sum -c --ignore-missing SHA256SUMS
+tar -xzf "podman-linux-$arch-static.tar.gz"
+rc-service podman stop 2>/dev/null || true
+cp -R "podman-linux-$arch-static/usr" "podman-linux-$arch-static/etc" /
+rc-update add podman default
+rc-update add podman-restart default
+rc-service podman start
+```
+
+Check the install:
+
+```sh
+podman info --format '{{.Host.LogDriver}} {{.Host.CgroupManager}} {{.Host.OCIRuntime.Path}}'
+```
+
+The command shows `k8s-file cgroupfs /usr/local/bin/crun`.
+
+Optional: to use Docker clients with Podman, set `docker_socket_link="yes"` in `/etc/conf.d/podman` and restart the `podman` service. The service links `/run/docker.sock` at each start.
+
+Limits without systemd:
+
+- Podman does not run health checks on a timer. Run `podman healthcheck run <container>` on the interval of the container, for example from a supervisor or cron. Until the first run, the health status stays `starting`.
+- Logs and events are not in a journal. `podman logs` and `podman events` read them from files.
+- `setup-rootless.sh` is not in this archive. It supports only Debian, Ubuntu, and RHEL.
 
 ## New releases
 
