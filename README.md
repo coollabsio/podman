@@ -51,6 +51,17 @@ echo 'L+ /run/docker.sock - - - - /run/podman/podman.sock' | sudo tee /etc/tmpfi
 sudo systemd-tmpfiles --create /etc/tmpfiles.d/docker-socket.conf
 ```
 
+### SELinux
+
+On hosts with SELinux (RHEL and its rebuilds, Fedora, Amazon Linux), install `container-selinux` and give the files of the archive the labels of a distribution Podman. Do it after each install or update:
+
+```sh
+sudo semanage fcontext -a -t conmon_exec_t /usr/local/lib/podman/conmon 2>/dev/null || true
+sudo restorecon -R /usr/local/bin /usr/local/lib/podman
+```
+
+Without the labels, conmon does not run in the container runtime domain, and a process in a container cannot open the log pipe of the container again (for example `echo x > /proc/1/fd/1`).
+
 ### Optional: rootless containers
 
 The install is for rootful containers. To also allow rootless containers, run the setup script of the archive once on the host:
@@ -104,7 +115,7 @@ Each release also has `podman-linux-<arch>-static.tar.gz` for hosts without syst
 
 - The `cgroupfs` cgroup manager, events in a file, and container logs in files (`k8s-file`, 50 MiB for each container).
 - The paths of the tools of the archive, and the kernel overlay for rootful containers, as in the systemd archive.
-- The OpenRC services `podman` (the API on `/run/podman/podman.sock`) and `podman-restart` (starts the containers with the restart policy `always` or `unless-stopped` after a boot).
+- In `openrc/`, the OpenRC services `podman` (the API on `/run/podman/podman.sock`) and `podman-restart` (starts the containers with the restart policy `always` or `unless-stopped` after a boot).
 
 Tested: full container tests and reboots on Alpine 3.25 with OpenRC, and the container tests on Ubuntu 24.04.
 
@@ -124,6 +135,7 @@ sha256sum -c --ignore-missing SHA256SUMS
 tar -xzf "podman-linux-$arch-static.tar.gz"
 rc-service podman stop 2>/dev/null || true
 cp -R "podman-linux-$arch-static/usr" "podman-linux-$arch-static/etc" /
+cp -R "podman-linux-$arch-static/openrc/init.d" "podman-linux-$arch-static/openrc/conf.d" /etc/
 rc-update add podman default
 rc-update add podman-restart default
 rc-service podman start

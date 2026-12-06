@@ -16,6 +16,11 @@ podman=/usr/local/bin/podman
 
 tar -xzf "dist/$bundle.tar.gz" -C "$work"
 cp -R "$work/$bundle/usr" "$work/$bundle/etc" /
+if command -v selinuxenabled >/dev/null && selinuxenabled; then
+    semanage fcontext -a -t conmon_exec_t /usr/local/lib/podman/conmon 2>/dev/null ||
+        semanage fcontext -m -t conmon_exec_t /usr/local/lib/podman/conmon
+    restorecon -R /usr/local/bin /usr/local/lib/podman
+fi
 "$podman" --version | grep -qxF "podman version $PODMAN_VERSION"
 "$podman" info --format '{{.Host.LogDriver}} {{.Host.EventLogger}} {{.Host.CgroupManager}} {{.Store.GraphDriverName}} {{.Host.DatabaseBackend}} {{.Host.OCIRuntime.Path}} {{.Host.Conmon.Path}}' |
     grep -qx 'k8s-file file cgroupfs overlay sqlite /usr/local/bin/crun /usr/local/lib/podman/conmon'
@@ -42,6 +47,7 @@ fi
 test "$("$podman" inspect smoke-test --format '{{.State.Health.Status}}')" = unhealthy
 
 if command -v openrc-run >/dev/null; then
+    cp -R "$work/$bundle/openrc/init.d" "$work/$bundle/openrc/conf.d" /etc/
     printf 'docker_socket_link="yes"\n' > /etc/conf.d/podman
     rc-service podman restart >/dev/null
     for _ in 1 2 3 4 5 6 7 8 9 10; do

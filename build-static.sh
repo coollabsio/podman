@@ -49,9 +49,10 @@ CONF
 rm -f "$work/$bundle/etc/containers/storage.conf.d/00-podman-static.conf"
 
 # OpenRC services: the API socket (what podman.socket does with systemd) and the start of the
-# containers with --restart always after a boot (what podman-restart.service does).
-mkdir -p "$work/$bundle/etc/init.d" "$work/$bundle/etc/conf.d"
-cat > "$work/$bundle/etc/init.d/podman" <<'RC'
+# containers with --restart always after a boot (what podman-restart.service does). They are not in
+# etc/, because /etc/init.d is a link on RHEL and SUSE, and copying etc/ over it fails.
+mkdir -p "$work/$bundle/openrc/init.d" "$work/$bundle/openrc/conf.d"
+cat > "$work/$bundle/openrc/init.d/podman" <<'RC'
 #!/sbin/openrc-run
 # The Podman API on /run/podman/podman.sock.
 
@@ -78,11 +79,11 @@ start_pre() {
     fi
 }
 RC
-cat > "$work/$bundle/etc/conf.d/podman" <<'RC'
+cat > "$work/$bundle/openrc/conf.d/podman" <<'RC'
 # Set to "yes" to link /run/docker.sock to the Podman socket, for Docker clients.
 docker_socket_link="no"
 RC
-cat > "$work/$bundle/etc/init.d/podman-restart" <<'RC'
+cat > "$work/$bundle/openrc/init.d/podman-restart" <<'RC'
 #!/sbin/openrc-run
 # Starts the containers with the restart policy "always" or "unless-stopped" after a boot, and stops
 # them at shutdown, like podman-restart.service of systemd.
@@ -106,12 +107,12 @@ stop() {
     eend $?
 }
 RC
-chmod 0755 "$work/$bundle/etc/init.d/podman" "$work/$bundle/etc/init.d/podman-restart"
+chmod 0755 "$work/$bundle/openrc/init.d/podman" "$work/$bundle/openrc/init.d/podman-restart"
 
 cat > "$work/$bundle/BUILD-INFO" <<INFO
 Podman $PODMAN_VERSION, $arch, for hosts without systemd
 tools: https://github.com/mgoltzsche/podman-static/releases/tag/v$PODMAN_VERSION (sha256 $static_sha256)
-configuration: cgroupfs cgroup manager, file events, k8s-file logs, OpenRC services in etc/init.d
+configuration: cgroupfs cgroup manager, file events, k8s-file logs, OpenRC services in openrc/
 INFO
 
 mkdir -p dist
