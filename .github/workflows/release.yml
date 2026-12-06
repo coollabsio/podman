@@ -54,9 +54,12 @@ jobs:
       - name: Build
         run: sh build-static.sh ${{ matrix.arch }}
 
+      # The Podman state of the runner image (storage, the lock memory in /dev/shm, and the files in /run)
+      # does not match this Podman: it fails with "failed to open 2048 locks", or hangs.
       - name: Smoke test
+        timeout-minutes: 10
         run: |
-          sudo rm -rf /var/lib/containers/storage
+          sudo rm -rf /var/lib/containers/storage /run/containers /run/libpod /dev/shm/libpod_lock
           sudo sh smoke-test-static.sh
 
       # The tools must be static, so they also start on musl.
